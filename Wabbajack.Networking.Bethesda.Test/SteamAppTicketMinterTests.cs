@@ -11,6 +11,7 @@ using Xunit;
 
 namespace Wabbajack.Networking.Bethesda.Test;
 
+[Collection("SteamClientEnv")]
 public class SteamAppTicketMinterTests
 {
     private const Game TheGame = Game.SkyrimSpecialEdition;
@@ -18,12 +19,27 @@ public class SteamAppTicketMinterTests
     [Fact]
     public void AFolderWithNoLibraryIsSaidSoRatherThanLoaded()
     {
-        var thrown = Assert.Throws<SteamAppTicketException>(() =>
+        SteamAppTicketException? thrown = null;
+        WithNoSteamClient(() => thrown = Assert.Throws<SteamAppTicketException>(() =>
             SteamAppTicketMinter.Mint(KnownFolders.EntryPoint.Combine("no-game-here"), 489830,
-                "Skyrim Special Edition", TimeSpan.FromSeconds(1), NullLogger.Instance, CancellationToken.None));
+                "Skyrim Special Edition", TimeSpan.FromSeconds(1), NullLogger.Instance, CancellationToken.None)));
 
-        Assert.Equal(SteamAppTicketError.SteamApiMissing, thrown.Error);
+        Assert.Equal(SteamAppTicketError.SteamApiMissing, thrown!.Error);
         Assert.Contains(SteamAppTicketMinter.LibraryName, thrown.Message);
+    }
+
+    private static void WithNoSteamClient(Action body)
+    {
+        var previous = Environment.GetEnvironmentVariable(SteamClientTicketMinter.OverrideVariable);
+        Environment.SetEnvironmentVariable(SteamClientTicketMinter.OverrideVariable, "/nonexistent/steamclient.so");
+        try
+        {
+            body();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SteamClientTicketMinter.OverrideVariable, previous);
+        }
     }
 
     /// <summary>

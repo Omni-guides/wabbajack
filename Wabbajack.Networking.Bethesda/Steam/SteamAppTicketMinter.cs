@@ -46,6 +46,26 @@ public static class SteamAppTicketMinter
     public static byte[] Mint(AbsolutePath gameFolder, uint appId, string gameName, TimeSpan timeout,
         ILogger logger, CancellationToken token)
     {
+        if (!OperatingSystem.IsWindows() && SteamClientTicketMinter.Locate() is { } steamClient)
+        {
+            if (!IsSteamClientRunning())
+                throw new SteamAppTicketException(SteamAppTicketError.SteamNotRunning,
+                    SteamAppTicketError.SteamNotRunning.DefaultMessage(gameName));
+
+            var appIdText = appId.ToString(CultureInfo.InvariantCulture);
+            SetNativeEnvironment("SteamAppId", appIdText);
+            SetNativeEnvironment("SteamGameId", appIdText);
+            try
+            {
+                return SteamClientTicketMinter.Mint(steamClient, gameName, timeout, logger, token);
+            }
+            catch (SteamAppTicketException ex) when (ex.Error is SteamAppTicketError.InterfaceUnavailable
+                                                         or SteamAppTicketError.SteamApiMissing)
+            {
+                logger.LogDebug(ex, "Minting through steamclient.so was not possible; trying libsteam_api.so");
+            }
+        }
+
         var library = SteamApiLibraryLocator.Locate(gameFolder,
                           Environment.GetEnvironmentVariable(SteamApiLibraryLocator.OverrideVariable))
                       ?? gameFolder.Combine(LibraryName);
@@ -100,7 +120,7 @@ public static class SteamAppTicketMinter
     ///     environment, so <c>Environment.SetEnvironmentVariable</c> never reaches the C library that the
     ///     native Steam library reads with <c>getenv</c>.
     /// </summary>
-    private static void SetNativeEnvironment(string name, string value)
+    internal static void SetNativeEnvironment(string name, string value)
     {
         Environment.SetEnvironmentVariable(name, value);
         if (!OperatingSystem.IsWindows()) NativeSetEnv(name, value, 1);
@@ -277,7 +297,7 @@ public static class SteamAppTicketMinter
         }
     }
 
-    private const int SteamResultOk = 1;
+    internal const int SteamResultOk = 1;
 
     /// <summary>
     ///     The <c>EResult</c> values this request actually produces, per Steamworks' own documentation for
@@ -295,7 +315,7 @@ public static class SteamAppTicketMinter
         {84, "Steam is rate limiting this account"}
     };
 
-    private static string DescribeResult(int code)
+    internal static string DescribeResult(int code)
     {
         return ResultNames.TryGetValue(code, out var name) ? name : $"EResult {code}";
     }

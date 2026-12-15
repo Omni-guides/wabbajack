@@ -18,6 +18,7 @@ namespace Wabbajack.Networking.Bethesda.Test;
 ///     is which failure, what a missing ticket line implies, and what happens when the child does not come
 ///     back.
 /// </summary>
+[Collection("SteamClientEnv")]
 public class ChildProcessSteamAppTicketSourceTests : IDisposable
 {
     private const uint SkyrimSpecialEdition = 489830;
@@ -191,9 +192,19 @@ public class ChildProcessSteamAppTicketSourceTests : IDisposable
         {
             var helper = FakeHelper.Succeeding(SteamAppTicketOutput.Format(new byte[] {1}));
 
-            var thrown = await Assert.ThrowsAsync<SteamAppTicketException>(async () =>
-                await Source(helper, empty.FullName.ToAbsolutePath())
-                    .GetEncryptedAppTicket(SkyrimSpecialEdition, CancellationToken.None));
+            var previous = Environment.GetEnvironmentVariable(SteamClientTicketMinter.OverrideVariable);
+            Environment.SetEnvironmentVariable(SteamClientTicketMinter.OverrideVariable, "/nonexistent/steamclient.so");
+            SteamAppTicketException thrown;
+            try
+            {
+                thrown = await Assert.ThrowsAsync<SteamAppTicketException>(async () =>
+                    await Source(helper, empty.FullName.ToAbsolutePath())
+                        .GetEncryptedAppTicket(SkyrimSpecialEdition, CancellationToken.None));
+            }
+            finally
+            {
+                Environment.SetEnvironmentVariable(SteamClientTicketMinter.OverrideVariable, previous);
+            }
 
             Assert.Equal(SteamAppTicketError.SteamApiMissing, thrown.Error);
             Assert.Contains(SteamAppTicketMinter.LibraryName, thrown.Message);
