@@ -27,7 +27,7 @@ namespace Wabbajack.Networking.Bethesda.Steam;
 public static class SteamAppTicketMinter
 {
     /// <summary>The Steamworks redistributable every supported game ships in its own folder.</summary>
-    public const string LibraryName = "steam_api64.dll";
+    public static string LibraryName => SteamApiLibraryLocator.LibraryName;
 
     /// <summary>
     ///     The payload the game itself sends: four zero bytes. Steamworks allows application data to be
@@ -46,7 +46,9 @@ public static class SteamAppTicketMinter
     public static byte[] Mint(AbsolutePath gameFolder, uint appId, string gameName, TimeSpan timeout,
         ILogger logger, CancellationToken token)
     {
-        var library = gameFolder.Combine(LibraryName);
+        var library = SteamApiLibraryLocator.Locate(gameFolder,
+                          Environment.GetEnvironmentVariable(SteamApiLibraryLocator.OverrideVariable))
+                      ?? gameFolder.Combine(LibraryName);
         if (!library.FileExists())
             throw new SteamAppTicketException(SteamAppTicketError.SteamApiMissing,
                 $"{library} does not exist. {SteamAppTicketError.SteamApiMissing.DefaultMessage(gameName)}");
@@ -60,8 +62,8 @@ public static class SteamAppTicketMinter
         // Both of these have to be in the environment before init: they are how a process that Steam did not
         // launch says which app it is speaking for.
         var id = appId.ToString(CultureInfo.InvariantCulture);
-        Environment.SetEnvironmentVariable("SteamAppId", id);
-        Environment.SetEnvironmentVariable("SteamGameId", id);
+        SetNativeEnvironment("SteamAppId", id);
+        SetNativeEnvironment("SteamGameId", id);
 
         NativeSteamApiExports exports;
         try
@@ -88,6 +90,20 @@ public static class SteamAppTicketMinter
             if (initialised) SafeShutdown(exports, logger);
             exports.Dispose();
         }
+    }
+
+    [DllImport("libc", EntryPoint = "setenv")]
+    private static extern int NativeSetEnv(string name, string value, int overwrite);
+
+    /// <summary>
+    ///     Sets a variable where Steamworks will see it. On Unix the runtime keeps its own copy of the
+    ///     environment, so <c>Environment.SetEnvironmentVariable</c> never reaches the C library that the
+    ///     native Steam library reads with <c>getenv</c>.
+    /// </summary>
+    private static void SetNativeEnvironment(string name, string value)
+    {
+        Environment.SetEnvironmentVariable(name, value);
+        if (!OperatingSystem.IsWindows()) NativeSetEnv(name, value, 1);
     }
 
     /// <summary>

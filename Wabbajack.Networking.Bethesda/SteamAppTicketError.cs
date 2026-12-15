@@ -105,9 +105,12 @@ public static class SteamAppTicketErrors
             SteamAppTicketError.GameNotFound =>
                 $"Wabbajack cannot find a Steam install of {gameName}. This content comes from the game's own " +
                 "store account, so the game has to be installed through Steam.",
-            SteamAppTicketError.SteamApiMissing =>
-                $"{gameName} is installed, but steam_api64.dll is not in its folder. Verifying the game's files " +
-                "in Steam puts it back.",
+            SteamAppTicketError.SteamApiMissing => OperatingSystem.IsWindows()
+                ? $"{gameName} is installed, but steam_api64.dll is not in its folder. Verifying the game's files " +
+                  "in Steam puts it back."
+                : $"{gameName} is installed, but no native libsteam_api.so could be found to ask Steam for a " +
+                  "ticket. Any Steam game with a Linux build ships one; install one, or point " +
+                  "WABBAJACK_STEAM_API_LIB at a 64-bit libsteam_api.so.",
             SteamAppTicketError.SteamNotRunning =>
                 "Steam is not running. The ticket is minted by the Steam client itself, so start Steam, sign in, " +
                 "and try again.",

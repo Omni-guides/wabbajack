@@ -61,7 +61,9 @@ public class ChildProcessSteamAppTicketSource : ISteamAppTicketSource
             throw new SteamAppTicketException(SteamAppTicketError.GameNotFound,
                 SteamAppTicketError.GameNotFound.DefaultMessage(name));
 
-        var library = folder.Combine(SteamAppTicketMinter.LibraryName);
+        var library = SteamApiLibraryLocator.Locate(folder,
+                          Environment.GetEnvironmentVariable(SteamApiLibraryLocator.OverrideVariable))
+                      ?? folder.Combine(SteamAppTicketMinter.LibraryName);
         if (!library.FileExists())
             throw new SteamAppTicketException(SteamAppTicketError.SteamApiMissing,
                 $"{SteamAppTicketError.SteamApiMissing.DefaultMessage(name)} (looked for {library})");
